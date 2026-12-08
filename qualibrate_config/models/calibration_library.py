@@ -11,8 +11,4 @@ class CalibrationLibraryConfig(BaseConfig):
 
     resolver: Importable
 
-    # Extra directories the library file watcher monitors in addition to
-    # ``folder`` (e.g. shared helper packages imported by calibration nodes).
-    # Items are kept as given in the config (BaseConfig doesn't convert list
-    # items), so consumers should wrap them in ``Path``.
-    additional_watch_folders: list[Path] = []
+    additional_watch_folders: list[str] = []
