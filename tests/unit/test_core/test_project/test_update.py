@@ -210,3 +210,102 @@ def test_failed_update_keeps_original_file(
 def test_update_missing_project_raises(config_path: Path) -> None:
     with pytest.raises(ValueError, match="Project 'probe' does not exist\\."):
         update_project(config_path, PROJECT_NAME, storage_location=None)
+
+
+CALIBRATIONS = "/repos/calibrations"
+
+
+@pytest.fixture
+def config_with_library(config_path: Path) -> Path:
+    config_path.write_text(
+        config_path.read_text()
+        + "\n[qualibrate.calibration_library]\n"
+        + f'folder = "{CALIBRATIONS}"\n'
+        + 'resolver = "qualibrate.QualibrationLibrary"\n'
+    )
+    return config_path
+
+
+def test_additional_watch_folders_written_and_overrides_kept(
+    config_with_library: Path,
+    project_config_file: Path,
+    project_storage: Path,
+) -> None:
+    update_project(
+        config_with_library,
+        PROJECT_NAME,
+        additional_watch_folders=["/shared/utils", Path("/helpers")],
+    )
+
+    data = _read(project_config_file)
+    assert data["qualibrate"]["calibration_library"] == {
+        "additional_watch_folders": ["/shared/utils", "/helpers"]
+    }
+    assert data["qualibrate"]["storage"]["location"] == str(project_storage)
+
+
+def test_additional_watch_folders_replace_and_clear(
+    config_with_library: Path, project_config_file: Path
+) -> None:
+    update_project(
+        config_with_library, PROJECT_NAME, additional_watch_folders=["/a", "/b"]
+    )
+    update_project(
+        config_with_library, PROJECT_NAME, additional_watch_folders=["/c"]
+    )
+    assert _read(project_config_file)["qualibrate"]["calibration_library"][
+        "additional_watch_folders"
+    ] == ["/c"]
+
+    update_project(
+        config_with_library, PROJECT_NAME, additional_watch_folders=[]
+    )
+    assert (
+        _read(project_config_file)["qualibrate"]["calibration_library"][
+            "additional_watch_folders"
+        ]
+        == []
+    )
+
+
+def test_additional_watch_folders_none_leaves_list_unchanged(
+    config_with_library: Path, project_config_file: Path
+) -> None:
+    update_project(
+        config_with_library, PROJECT_NAME, additional_watch_folders=["/a"]
+    )
+    update_project(
+        config_with_library,
+        PROJECT_NAME,
+        database_state=DatabaseStateConfig({"is_connected": False}),
+    )
+
+    assert _read(project_config_file)["qualibrate"]["calibration_library"][
+        "additional_watch_folders"
+    ] == ["/a"]
+
+
+def test_additional_watch_folders_require_calibration_library(
+    config_path: Path, project_config_file: Path
+) -> None:
+    before = project_config_file.read_text()
+
+    with pytest.raises(ValueError, match="requires a calibration library"):
+        update_project(
+            config_path, PROJECT_NAME, additional_watch_folders=["/a"]
+        )
+
+    assert project_config_file.read_text() == before
+
+
+@pytest.mark.parametrize(
+    ("folders", "match"),
+    [("/single", "not a single path"), (["/ok", ""], "empty paths")],
+)
+def test_additional_watch_folders_rejects_invalid_input(
+    config_with_library: Path, project_config_file: Path, folders, match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        update_project(
+            config_with_library, PROJECT_NAME, additional_watch_folders=folders
+        )

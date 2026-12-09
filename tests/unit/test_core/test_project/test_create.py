@@ -376,3 +376,76 @@ def test_create_project_fails_and_rolls_back(mocker, tmp_path):
         create_m.create_project(config_path, "proj", None, None, None)
 
     rollback_mock.assert_called_once()
+
+
+def _write_global_config(paths: Paths, extra: str = "") -> None:
+    paths.config_path.write_text(
+        f'[qualibrate.storage]\nlocation = "{paths.storage_location}"\n'
+        "\n[qualibrate.calibration_library]\n"
+        f'folder = "{paths.calibration_library_folder}"\n'
+        'resolver = "qualibrate.QualibrationLibrary"\n' + extra
+    )
+
+
+def _project_config(paths: Paths, name: str) -> dict:
+    path = create_m.get_project_config_path(paths.qualibrate_path, name)
+    return tomllib.loads(path.read_text())
+
+
+def test_create_project_with_additional_watch_folders(paths: Paths):
+    _write_global_config(paths)
+
+    create_m.create_project(
+        paths.config_path,
+        "proj",
+        None,
+        None,
+        None,
+        additional_watch_folders=["/shared/utils", Path("/helpers")],
+    )
+
+    assert _project_config(paths, "proj")[QUALIBRATE_CONFIG_KEY][
+        "calibration_library"
+    ] == {"additional_watch_folders": ["/shared/utils", "/helpers"]}
+
+
+def test_create_project_additional_watch_folders_override_global_list(
+    paths: Paths,
+):
+    """jsonpatch diffs lists per index; the project must still get a list."""
+    _write_global_config(paths, 'additional_watch_folders = ["/global"]\n')
+
+    create_m.create_project(
+        paths.config_path,
+        "proj",
+        None,
+        None,
+        None,
+        additional_watch_folders=["/project_a", "/project_b"],
+    )
+
+    assert _project_config(paths, "proj")[QUALIBRATE_CONFIG_KEY][
+        "calibration_library"
+    ]["additional_watch_folders"] == ["/project_a", "/project_b"]
+
+
+def test_create_project_additional_watch_folders_require_calibration_library(
+    paths: Paths,
+):
+    paths.config_path.write_text(
+        f'[qualibrate.storage]\nlocation = "{paths.storage_location}"\n'
+    )
+
+    with pytest.raises(ValueError, match="requires a calibration library"):
+        create_m.create_project(
+            paths.config_path,
+            "proj",
+            None,
+            None,
+            None,
+            additional_watch_folders=["/a"],
+        )
+
+    assert not create_m.get_project_config_path(
+        paths.qualibrate_path, "proj"
+    ).exists()

@@ -1,5 +1,5 @@
 import shutil
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -172,6 +172,59 @@ def config_for_project_from_context(
     return common_config
 
 
+def validate_additional_watch_folders(
+    additional_watch_folders: Sequence[str | Path] | None,
+    *calibration_library_sections: Mapping[str, Any] | None,
+) -> list[str] | None:
+    """Check ``additional_watch_folders`` and return them as strings.
+
+    ``calibration_library_sections`` are the calibration library tables the
+    project resolves to (project and global); one of them must set ``folder``,
+    otherwise the written section wouldn't load.
+    """
+    if additional_watch_folders is None:
+        return None
+    if isinstance(additional_watch_folders, (str, Path)):
+        raise ValueError(
+            "additional_watch_folders must be a list of paths, "
+            "not a single path."
+        )
+    folders = [
+        PathSerializer.serialize_path(folder)
+        if isinstance(folder, Path)
+        else folder
+        for folder in additional_watch_folders
+    ]
+    if any(
+        not isinstance(folder, str) or not folder.strip() for folder in folders
+    ):
+        raise ValueError("additional_watch_folders can't contain empty paths.")
+    if not any(
+        section and section.get("folder")
+        for section in calibration_library_sections
+    ):
+        raise ValueError(
+            "additional_watch_folders requires a calibration library folder."
+        )
+    return folders
+
+
+def fill_project_additional_watch_folders(
+    project_config: dict[str, Any], additional_watch_folders: list[str] | None
+) -> None:
+    """Set the list on the project config as a whole.
+
+    Applied after diffing against the global config: jsonpatch diffs lists per
+    index, which ``jsonpatch_to_dict`` can't turn back into a list.
+    """
+    if additional_watch_folders is None:
+        return
+    q_config = project_config.setdefault(QUALIBRATE_CONFIG_KEY, {})
+    q_config.setdefault("calibration_library", {})[
+        "additional_watch_folders"
+    ] = additional_watch_folders
+
+
 def fill_project_database(
     common_config: dict[str, Any], database: DBConfig | None
 ) -> None:
@@ -230,6 +283,8 @@ def create_project(
     database: DBConfig | None = None,
     database_state: DatabaseStateConfig | None = None,
     ctx: Context | None = None,
+    *,
+    additional_watch_folders: Sequence[str | Path] | None = None,
 ) -> None:
     qualibrate_path = config_path.parent
     try:
@@ -258,6 +313,15 @@ def create_project(
     )
     patches = jsonpatch.make_patch(old_config, common_config)
     project_config = jsonpatch_to_dict(patches)
+    fill_project_additional_watch_folders(
+        project_config,
+        validate_additional_watch_folders(
+            additional_watch_folders,
+            common_config.get(QUALIBRATE_CONFIG_KEY, {}).get(
+                "calibration_library"
+            ),
+        ),
+    )
     try:
         create_project_config_file(qualibrate_path, name, project_config)
         after_create_project(storage_location, quam_state_path)
