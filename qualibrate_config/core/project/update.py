@@ -1,15 +1,20 @@
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 
 import tomli_w
 
+from qualibrate_config.core.content import get_config_file_content
 from qualibrate_config.core.project.common import read_project_config_file
 from qualibrate_config.core.project.create import (
     after_create_project,
     config_for_project_from_args,
+    fill_project_additional_watch_folders,
+    validate_additional_watch_folders,
 )
 from qualibrate_config.core.project.path import get_project_config_path
 from qualibrate_config.models import DatabaseStateConfig, DBConfig
+from qualibrate_config.vars import QUALIBRATE_CONFIG_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +27,13 @@ def update_project(
     quam_state_path: Path | None = None,
     database: DBConfig | None = None,
     database_state: DatabaseStateConfig | None = None,
+    *,
+    additional_watch_folders: Sequence[str | Path] | None = None,
 ) -> None:
+    """Update a project's config file; ``None`` leaves a value unchanged.
+
+    ``additional_watch_folders`` replaces the whole list; ``[]`` clears it.
+    """
     qualibrate_path = config_path.parent
     project_config_path = get_project_config_path(qualibrate_path, name)
 
@@ -40,6 +51,20 @@ def update_project(
         database_state,
         None,  # context
     )
+    if additional_watch_folders is not None:
+        global_config, _ = get_config_file_content(config_path)
+        fill_project_additional_watch_folders(
+            project_config,
+            validate_additional_watch_folders(
+                additional_watch_folders,
+                project_config.get(QUALIBRATE_CONFIG_KEY, {}).get(
+                    "calibration_library"
+                ),
+                global_config.get(QUALIBRATE_CONFIG_KEY, {}).get(
+                    "calibration_library"
+                ),
+            ),
+        )
 
     # Use atomic write: write to temp file first, then replace original
     temp_config_path = project_config_path.with_suffix(".tmp")
