@@ -113,14 +113,16 @@ class BaseConfig:
                     f"value must be list, got {type(value).__name__}.",
                     line_errors=[
                         InitErrorDetails(
-                            type="InvalidType",
+                            type="list_type",
                             loc=error_path,
                             input=value,
                         )
                     ],
                 )
             # TODO: check args type
-            return value
+            # Copy so a class-level default list is never shared between
+            # instances and the caller's input list is not aliased.
+            return list(value)
 
         if issubclass(expected_type, dict):
             # Handle dict types
