@@ -84,6 +84,13 @@ def find_all_references(
         elif isinstance(value, str):
             config_path = "/" + "/".join(current_path + [key])
             to_resolve.extend(find_references_in_str(value, config_path))
+        elif isinstance(value, list):
+            config_path = "/" + "/".join(current_path + [key])
+            for index, item in enumerate(value):
+                if isinstance(item, str):
+                    to_resolve.extend(
+                        find_references_in_str(item, f"{config_path}/{index}")
+                    )
     return to_resolve
 
 

@@ -101,27 +101,31 @@ class BaseConfig:
             raise RuntimeError("Root can't be None")
         return cls._root
 
+    def _parse_list(self, key: str, value: Any, item_type: Any) -> list[Any]:
+        if not isinstance(value, list):
+            from pydantic_core import InitErrorDetails
+
+            error_path = ("/", *filter(bool, self._path.split("/")), key)
+            raise ValidationError.from_exception_data(
+                f"value must be list, got {type(value).__name__}.",
+                line_errors=[
+                    InitErrorDetails(
+                        type="list_type",
+                        loc=error_path,
+                        input=value,
+                    )
+                ],
+            )
+        if item_type is None:
+            return list(value)
+        return [
+            self._parse_value(f"{key}/{index}", item, item_type)
+            for index, item in enumerate(value)
+        ]
+
     def _parse_type_origin(
         self, key: str, value: Any, expected_type: type
     ) -> Any:
-        error_path = ("/", *filter(bool, self._path.split("/")), key)
-        if issubclass(expected_type, list):
-            if not isinstance(value, list):
-                from pydantic_core import InitErrorDetails
-
-                raise ValidationError.from_exception_data(
-                    f"value must be list, got {type(value).__name__}.",
-                    line_errors=[
-                        InitErrorDetails(
-                            type="InvalidType",
-                            loc=error_path,
-                            input=value,
-                        )
-                    ],
-                )
-            # TODO: check args type
-            return value
-
         if issubclass(expected_type, dict):
             # Handle dict types
             if not isinstance(value, dict):
@@ -172,6 +176,9 @@ class BaseConfig:
                 f"Field '{key}' expects one of {args}, "
                 f"got {type(value).__name__}."
             ) from RuntimeError(exs)
+
+        if origin is list:
+            return self._parse_list(key, value, args[0] if args else None)
 
         if isinstance(origin, type):
             result = self._parse_type_origin(key, value, origin)
@@ -268,6 +275,14 @@ class BaseConfig:
                 raise ValueError("Root shouldn't be None")
             raw_dict = self._get_root()._raw_dict
             return resolve_single_item(raw_dict, value)
+        if isinstance(value, list) and any(map(self._is_reference, value)):
+            raw_dict = self._get_root()._raw_dict
+            return [
+                resolve_single_item(raw_dict, item)
+                if self._is_reference(item)
+                else item
+                for item in value
+            ]
         annotation_with_default = annotations[name]
         default: DefaultConfigValue | None = None
         if isinstance(annotation_with_default, tuple):

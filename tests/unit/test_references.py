@@ -238,6 +238,25 @@ def test_find_all_references_string_no_ref(mocker):
     assert find_ref_spy.call_count == 1
 
 
+def test_find_all_references_list_items():
+    assert ref_resolvers.find_all_references(
+        {"key": ["plain", "${#/ref}", 5]}
+    ) == [
+        ref_models.Reference(
+            config_path="/key/1",
+            reference_path="/ref",
+            index_start=0,
+            index_end=7,
+            value=None,
+            solved=False,
+        )
+    ]
+
+
+def test_find_all_references_list_without_refs():
+    assert ref_resolvers.find_all_references({"key": ["a", 1, None]}) == []
+
+
 def test_find_all_references_complex(config_with_refs):
     assert ref_resolvers.find_all_references(config_with_refs) == [
         ref_models.Reference(
@@ -508,6 +527,17 @@ def test_resolve_single_item_value_not_found(mocker):
 def test_resolve_references_full_no_subref():
     doc = {"a": "b", "c": {"d": 2}}
     assert ref_resolvers.resolve_references(doc) == doc
+
+
+def test_resolve_references_list_items():
+    doc = {
+        "base": "/root",
+        "folders": ["${#/base}/utils", "/abs", 3],
+    }
+    assert ref_resolvers.resolve_references(doc) == {
+        "base": "/root",
+        "folders": ["/root/utils", "/abs", 3],
+    }
 
 
 def test_resolve_references_full_with_subref(config_with_refs):
