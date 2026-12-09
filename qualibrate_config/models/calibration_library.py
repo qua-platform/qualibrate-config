@@ -10,3 +10,5 @@ class CalibrationLibraryConfig(BaseConfig):
     folder: Path
 
     resolver: Importable
+
+    additional_watch_folders: list[str] = []

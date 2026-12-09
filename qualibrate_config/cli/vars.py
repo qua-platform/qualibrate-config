@@ -8,6 +8,10 @@ CONFIG_PATH_HELP = (
 CALIBRATION_LIBRARY_FOLDER_HELP = (
     "Path to the folder contains calibration nodes and graphs."
 )
+ADDITIONAL_WATCH_FOLDER_HELP = (
+    "Extra folder the library file watcher monitors, e.g. shared helper code "
+    "imported by calibration nodes. Can be repeated."
+)
 STORAGE_LOCATION_HELP = (
     "Path to the local user storage. Used for storing nodes output data."
 )
